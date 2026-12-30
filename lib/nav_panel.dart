@@ -5,9 +5,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_compass_plus/flutter_compass_plus.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'compass_test.dart';
 
 // Norte magnético -> real en el Valle del Cauca (aproximado: verificar)
-const declination = -7.0;
+double declination = -7.0; // se ajusta en la pantalla de prueba
 
 class NavPanel extends StatefulWidget {
   const NavPanel({super.key, required this.point, required this.onReached});
@@ -28,6 +31,9 @@ class _NavPanelState extends State<NavPanel> {
   void initState() {
     super.initState();
     startGps();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => declination = p.getDouble('declination') ?? declination);
+    });
     compass = FlutterCompass.events?.listen((e) {
       if (mounted) setState(() => magnetic = e.heading);
     });
@@ -117,6 +123,12 @@ class _NavPanelState extends State<NavPanel> {
             if (DateTime.now().difference(pos!.timestamp).inSeconds > 10)
               const Text('SIN SEÑAL GPS', style: TextStyle(color: Colors.redAccent)),
           ]),
+        ),
+        IconButton(
+          icon: const Icon(Icons.explore),
+          tooltip: 'Prueba de brújula',
+          onPressed: () => Navigator.push(
+              context, MaterialPageRoute(builder: (_) => const CompassTest())),
         ),
       ]),
     );
