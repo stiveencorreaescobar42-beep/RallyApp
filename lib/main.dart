@@ -6,11 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'nav_panel.dart';
+
 void main() => runApp(MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(useMaterial3: true),
-      home: const RoadbookScreen(),
-    ));
+  debugShowCheckedModeBanner: false,
+  theme: ThemeData.dark(useMaterial3: true),
+  home: const RoadbookScreen(),
+));
 
 class RoadbookScreen extends StatefulWidget {
   const RoadbookScreen({super.key});
@@ -25,6 +27,7 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
   Map tulips = {};
   String title = 'RallyBook';
   int current = 0;
+  final done = <int>{}; // viñetas validadas por GPS
 
   @override
   void initState() {
@@ -39,29 +42,23 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
   }
 
   Future<void> openRoadbook() async {
+    final file = await openFile();
+    if (file == null) return;
     try {
-      final file = await openFile();
-      debugPrint('RALLY archivo: ${file?.name}');
-      if (file == null) return;
-      final text = utf8.decode(await file.readAsBytes());
-      debugPrint('RALLY caracteres: ${text.length}');
-      final data = jsonDecode(text);
-      if (data['format'] != 'rallybook') {
-        throw const FormatException('No es el archivo exportado para la app');
-      }
+      final data = jsonDecode(utf8.decode(await file.readAsBytes()));
+      if (data['format'] != 'rallybook') throw const FormatException();
       setState(() {
         points = data['waypoints'];
         tulips = data['tulips'];
         title = '${data['meta']['stage'] ?? 'RallyBook'}';
         current = 0;
+        done.clear();
       });
-      debugPrint('RALLY viñetas: ${points.length}');
       if (scroll.hasClients) scroll.jumpTo(0);
-    } catch (e, s) {
-      debugPrint('RALLY error: $e\n$s');
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Error: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Ese archivo no es un roadbook_app.json válido')));
     }
   }
 
@@ -87,7 +84,9 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
         height: rowHeight,
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: i == current ? const Color(0xFF3B2A00) : Colors.black,
+          color: i == current
+              ? const Color(0xFF3B2A00)
+              : (done.contains(i) ? const Color(0xFF06280F) : Colors.black),
           border: const Border(bottom: BorderSide(color: Colors.white38)),
         ),
         child: Row(children: [
@@ -127,40 +126,47 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
   }
 
   Widget bigButton(IconData icon, int step) => Expanded(
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(80)),
-            onPressed: () => move(step),
-            child: Icon(icon, size: 48),
-          ),
-        ),
-      );
+    child: Padding(
+      padding: const EdgeInsets.all(6),
+      child: FilledButton(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(80)),
+        onPressed: () => move(step),
+        child: Icon(icon, size: 48),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(title: Text(title), actions: [
-          IconButton(onPressed: openRoadbook, icon: const Icon(Icons.folder_open)),
-        ]),
-        body: SafeArea(
-          child: Column(children: [
-            Expanded(
-              child: points.isEmpty
-                  ? Center(
-                      child: FilledButton(
-                          onPressed: openRoadbook, child: const Text('Abrir roadbook')))
-                  : ListView.builder(
-                      controller: scroll,
-                      itemExtent: rowHeight,
-                      itemCount: points.length,
-                      itemBuilder: (_, i) => row(i)),
-            ),
-            Row(children: [
-              bigButton(Icons.keyboard_arrow_up, -1),
-              bigButton(Icons.keyboard_arrow_down, 1),
-            ]),
-          ]),
+    backgroundColor: Colors.black,
+    appBar: AppBar(title: Text(title), actions: [
+      IconButton(onPressed: openRoadbook, icon: const Icon(Icons.folder_open)),
+    ]),
+    body: SafeArea(
+      child: Column(children: [
+        if (points.isNotEmpty)
+          NavPanel(
+            point: points[current],
+            onReached: () {
+              if (done.add(current)) move(1);
+            },
+          ),
+        Expanded(
+          child: points.isEmpty
+              ? Center(
+              child: FilledButton(
+                  onPressed: openRoadbook, child: const Text('Abrir roadbook')))
+              : ListView.builder(
+              controller: scroll,
+              itemExtent: rowHeight,
+              itemCount: points.length,
+              itemBuilder: (_, i) => row(i)),
         ),
-      );
+        Row(children: [
+          bigButton(Icons.keyboard_arrow_up, -1),
+          bigButton(Icons.keyboard_arrow_down, 1),
+        ]),
+      ]),
+    ),
+  );
 }
